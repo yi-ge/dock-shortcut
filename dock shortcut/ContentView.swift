@@ -11,8 +11,10 @@ import ServiceManagement
 import SwiftUI
 
 struct ContentView: View {
-    static let preferredSize = NSSize(width: 556, height: 448)
+    static let preferredSize = NSSize(width: 560, height: 518)
 
+    @AppStorage(DockTile.liveOrderKey) private var liveOrder = false
+    @State private var trusted = AXIsProcessTrusted()
     @AppStorage("preference_showMenuBarIcon") private var showMenuBarIcon = true
     @AppStorage("preference_finderIsFirstApp") private var finderIsFirstApp = true
     @AppStorage("preference_shotcutOption") private var shortcutModifier = ShortcutModifier.option.rawValue
@@ -28,20 +30,24 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 14) {
                     header
                     shortcutSettings
                     generalSettings
                 }
                 .padding(.horizontal, 24)
-                .padding(.vertical, 20)
+                .padding(.vertical, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             Divider()
             footer
         }
+        .frame(width: Self.preferredSize.width, height: Self.preferredSize.height)
         .background(Color(NSColor.windowBackgroundColor))
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            trusted = AXIsProcessTrusted()
+        }
         .onChange(of: shortcutModifier, perform: onShortcutModifierChange)
     }
 
@@ -73,6 +79,21 @@ struct ContentView: View {
                     .labelsHidden()
                     .toggleStyle(SwitchToggleStyle())
             }
+            Divider().padding(.horizontal, 14)
+            SettingsRow("liveOrder", detail: Text("liveOrderHint")) {
+                Toggle("liveOrder", isOn: $liveOrder)
+                    .labelsHidden()
+                    .toggleStyle(SwitchToggleStyle())
+            }
+            if liveOrder && !trusted {
+                Divider().padding(.horizontal, 14)
+                SettingsRow("dockAccess", detail: Text("dockAccessHint")) {
+                    Button("allowAccess") {
+                        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+                        trusted = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+                    }
+                }
+            }
         }
     }
 
@@ -84,24 +105,14 @@ struct ContentView: View {
         )
         let modifiers: [ShortcutModifier] = [.option, .cmd, .control, .shift]
 
-        if selectedModifier == .alpha {
-            Picker("settingHotKeyTitle", selection: selection) {
-                ForEach(modifiers + [.alpha], id: \.self) { modifier in
-                    modifierLabel(modifier)
-                }
+        Picker("settingHotKeyTitle", selection: selection) {
+            ForEach(selectedModifier == .alpha ? modifiers + [.alpha] : modifiers, id: \.self) { modifier in
+                modifierLabel(modifier)
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-        } else {
-            Picker("settingHotKeyTitle", selection: selection) {
-                ForEach(modifiers, id: \.self) { modifier in
-                    modifierLabel(modifier)
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .frame(width: 335)
         }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .frame(width: 156)
     }
 
     private func modifierLabel(_ modifier: ShortcutModifier) -> some View {
@@ -112,7 +123,7 @@ struct ContentView: View {
     private var finderShortcutDescription: String {
         let format = finderIsFirstApp
             ? NSLocalizedString("finderShortcutOn", comment: "Finder occupies the first shortcut slot")
-            : NSLocalizedString("finderShortcutOff", comment: "The first pinned application occupies the first shortcut slot")
+            : NSLocalizedString("finderShortcutOff", comment: "The first non-Finder Dock app occupies the first shortcut slot")
         return String.localizedStringWithFormat(format, selectedModifier.settingsLabel)
     }
 
@@ -204,11 +215,11 @@ private struct SettingsRow<Control: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 0)
-            control()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            control().fixedSize()
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
     }
 }
 
