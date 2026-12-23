@@ -44,8 +44,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ).target = self
         item.menu = menu
 
+        // Preserve the pinned-only default for users who already have pinned apps.
+        if UserDefaults.standard.object(forKey: DockTile.liveOrderKey) == nil {
+            UserDefaults.standard.set(DockTile.pinnedTiles.isEmpty, forKey: DockTile.liveOrderKey)
+        }
         let savedModifier = UserDefaults.standard.string(forKey: "preference_shotcutOption")
         registerHotkeys(savedModifier, reportConflicts: false)
+        if UserDefaults.standard.bool(forKey: DockTile.liveOrderKey) && !AXIsProcessTrusted() { showSettings() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -76,21 +81,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openApplication(at slot: Int) {
         let finderFirst = preference("preference_finderIsFirstApp", default: true)
-        guard let identifier = DockTile.applicationIdentifier(at: slot, finderFirst: finderFirst) else { return }
+        let liveOrder = UserDefaults.standard.bool(forKey: DockTile.liveOrderKey)
+        guard let app = DockTile.application(at: slot, finderFirst: finderFirst, liveOrder: liveOrder) else { return }
 
         let workspace = NSWorkspace.shared
-        if lastOpenedBundleIdentifier == identifier,
+        if let identifier = app.identifier, lastOpenedBundleIdentifier == identifier,
            let frontmost = workspace.frontmostApplication,
            frontmost.bundleIdentifier == identifier {
             if frontmost.hide() { lastOpenedBundleIdentifier = nil }
             return
         }
 
-        guard let url = workspace.urlForApplication(withBundleIdentifier: identifier) else { return }
-        lastOpenedBundleIdentifier = identifier
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        workspace.openApplication(at: url, configuration: configuration, completionHandler: nil)
+        lastOpenedBundleIdentifier = app.identifier
+        app.open()
     }
 
     @objc private func showSettings() {
